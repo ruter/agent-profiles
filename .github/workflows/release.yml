@@ -1,0 +1,301 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Package plugin
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Validate manifests and version
+        id: meta
+        shell: bash
+        env:
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const fs = require('node:fs');
+
+          const fail = (message) => {
+            console.error(`::error::${message}`);
+            process.exit(1);
+          };
+
+          const readJson = (file) => {
+            let raw;
+            try {
+              raw = fs.readFileSync(file, 'utf8');
+            } catch {
+              fail(`Missing required file: ${file}`);
+            }
+            try {
+              return JSON.parse(raw);
+            } catch (error) {
+              fail(`Invalid JSON in ${file}: ${error.message}`);
+            }
+          };
+
+          const requiredFiles = [
+            'plugin.json',
+            'package.json',
+            'plugin.ts',
+            'contract.ts',
+            'server.ts',
+            'worker.ts',
+            'web.tsx',
+          ];
+          for (const file of requiredFiles) {
+            let stats;
+            try {
+              stats = fs.lstatSync(file);
+            } catch {
+              fail(`Missing required plugin file: ${file}`);
+            }
+            if (!stats.isFile()) {
+              fail(`Required plugin file is not a regular file (symlinks are not allowed): ${file}`);
+            }
+          }
+
+          const pkg = readJson('package.json');
+          const plugin = readJson('plugin.json');
+
+          const pkgName = typeof pkg.name === 'string' ? pkg.name.trim() : '';
+          const pluginName = typeof plugin.name === 'string' ? plugin.name.trim() : '';
+          const pkgVersion = typeof pkg.version === 'string' ? pkg.version.trim() : '';
+          const pluginVersion = typeof plugin.version === 'string' ? plugin.version.trim() : '';
+
+          if (!pkgName) fail('package.json is missing a non-empty "name"');
+          if (!/^[a-z0-9][a-z0-9._-]*$/.test(pkgName)) {
+            fail(`package.json "name" is not safe for a directory/archive name: ${pkgName}`);
+          }
+          if (!pluginName) fail('plugin.json is missing a non-empty "name"');
+          const pluginIdPart = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
+          if (
+            pluginName.length > 128 ||
+            !pluginName.split('.').every((part) => pluginIdPart.test(part)) ||
+            pluginName === 'pi' ||
+            pluginName.split('.')[0] === 'mcp'
+          ) {
+            fail(`plugin.json "name" is not a valid plugin ID: ${pluginName}`);
+          }
+          let pluginTsSource;
+          try {
+            pluginTsSource = fs.readFileSync('plugin.ts', 'utf8');
+          } catch {
+            fail('Unable to read plugin.ts');
+          }
+          const declaredPluginIds = [
+            ...pluginTsSource.matchAll(/(?<![\w$])plugin\s*\(\s*"([^"\\\n]+)"\s*,?\s*\)/g),
+          ].map((match) => match[1]);
+          if (declaredPluginIds.length !== 1) {
+            fail('plugin.ts must declare exactly one plugin("...") plugin ID');
+          }
+          if (declaredPluginIds[0] !== pluginName) {
+            fail(`Plugin ID mismatch: plugin.json=${pluginName}, plugin.ts=${declaredPluginIds[0]}`);
+          }
+          if (!pkgVersion) fail('package.json is missing a non-empty "version"');
+          if (!pluginVersion) fail('plugin.json is missing a non-empty "version"');
+          if (pkgVersion !== pluginVersion) {
+            fail(`Version mismatch: package.json=${pkgVersion}, plugin.json=${pluginVersion}`);
+          }
+          if (!/^[0-9A-Za-z.+-]+$/.test(pkgVersion)) {
+            fail(`Unsupported version format: ${pkgVersion}`);
+          }
+
+          const ref = process.env.REF || '';
+          const refName = process.env.REF_NAME || '';
+          const isTagRef = ref.startsWith('refs/tags/');
+          let tag = '';
+          if (isTagRef) {
+            tag = refName || ref.slice('refs/tags/'.length);
+            const tagVersion = tag.startsWith('v') ? tag.slice(1) : tag;
+            if (tagVersion !== pkgVersion) {
+              fail(
+                `Tag ${tag} does not match manifest version ${pkgVersion} (expected v${pkgVersion})`,
+              );
+            }
+          }
+
+          const prerelease =
+            pkgVersion.split('+')[0].includes('-') || tag.split('+')[0].includes('-');
+          const outputs = {
+            name: pkgName,
+            version: pkgVersion,
+            tag,
+            is_tag_ref: isTagRef ? 'true' : 'false',
+            prerelease: prerelease ? 'true' : 'false',
+          };
+          const lines = Object.entries(outputs).map(([key, value]) => `${key}=${value}`);
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join('\n')}\n`);
+          console.log(
+            `Validated ${pkgName} v${pkgVersion}${tag ? ` (tag ${tag})` : ''}; required files present.`,
+          );
+          NODE
+
+      - name: Package plugin archive
+        id: package
+        shell: bash
+        env:
+          PKG_NAME: ${{ steps.meta.outputs.name }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          STAGE="$RUNNER_TEMP/stage"
+          DIST="$RUNNER_TEMP/dist"
+          rm -rf "$STAGE" "$DIST"
+          mkdir -p "$STAGE/$PKG_NAME" "$DIST"
+
+          for file in plugin.json package.json LICENSE README.md CHANGELOG.md docs/README-CN.md; do
+            if [ -L "$file" ] || [ ! -f "$file" ]; then
+              echo "::error::Missing or non-regular distribution file: $file"
+              exit 1
+            fi
+            mkdir -p "$STAGE/$PKG_NAME/$(dirname "$file")"
+            cp "$file" "$STAGE/$PKG_NAME/$file"
+          done
+
+          copied=0
+          while IFS= read -r -d '' file; do
+            rel="${file#./}"
+            mkdir -p "$STAGE/$PKG_NAME/$(dirname "$rel")"
+            cp "$file" "$STAGE/$PKG_NAME/$rel"
+            copied=$((copied + 1))
+          done < <(
+            find . \
+              \( -type d \( -name .git -o -name .github -o -name node_modules -o -name test \) \) -prune -o \
+              -type f \( -name '*.ts' -o -name '*.tsx' -o -name '*.module.css' \) -print0
+          )
+
+          if [ "$copied" -eq 0 ]; then
+            echo "::error::No runtime source files found to package"
+            exit 1
+          fi
+
+          ARCHIVE_NAME="${PKG_NAME}-v${VERSION}.zip"
+          ARCHIVE="$DIST/$ARCHIVE_NAME"
+          (
+            cd "$STAGE"
+            zip -r -X "$ARCHIVE" "$PKG_NAME"
+          ) >/dev/null
+
+          (
+            cd "$DIST"
+            sha256sum "$ARCHIVE_NAME" > "$ARCHIVE_NAME.sha256"
+          )
+
+          unzip -t "$ARCHIVE"
+          ENTRIES="$(unzip -Z1 "$ARCHIVE")"
+          echo "$ENTRIES"
+
+          for required in plugin.json package.json LICENSE README.md CHANGELOG.md docs/README-CN.md plugin.ts contract.ts server.ts worker.ts web.tsx; do
+            if ! grep -Fxq "${PKG_NAME}/${required}" <<< "$ENTRIES"; then
+              echo "::error::Archive is missing ${PKG_NAME}/${required}"
+              exit 1
+            fi
+          done
+
+          PKG_NAME_RE="${PKG_NAME//./\\.}"
+          if grep -Evq "^${PKG_NAME_RE}/" <<< "$ENTRIES"; then
+            echo "::error::Archive contains entries outside ${PKG_NAME}/"
+            grep -Ev "^${PKG_NAME_RE}/" <<< "$ENTRIES"
+            exit 1
+          fi
+          if grep -Eq '(^|/)(node_modules|test|\.git|\.github)(/|$)' <<< "$ENTRIES"; then
+            echo "::error::Archive contains excluded directories"
+            grep -E '(^|/)(node_modules|test|\.git|\.github)(/|$)' <<< "$ENTRIES"
+            exit 1
+          fi
+
+          (
+            cd "$DIST"
+            sha256sum -c "$ARCHIVE_NAME.sha256"
+          )
+
+          {
+            echo "archive=$ARCHIVE"
+            echo "checksum=$ARCHIVE.sha256"
+            echo "archive_name=$ARCHIVE_NAME"
+            echo "checksum_name=$ARCHIVE_NAME.sha256"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.meta.outputs.name }}-v${{ steps.meta.outputs.version }}
+          path: |
+            ${{ steps.package.outputs.archive }}
+            ${{ steps.package.outputs.checksum }}
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG_NAME: ${{ github.ref_name }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          PRERELEASE: ${{ steps.meta.outputs.prerelease }}
+          ARCHIVE: ${{ steps.package.outputs.archive }}
+          CHECKSUM: ${{ steps.package.outputs.checksum }}
+        run: |
+          set -euo pipefail
+          NOTES_FILE="$RUNNER_TEMP/release-notes.md"
+          rm -f "$NOTES_FILE"
+
+          VERSION="$VERSION" NOTES_FILE="$NOTES_FILE" node <<'NODE'
+          const fs = require('node:fs');
+          const version = process.env.VERSION;
+          const out = process.env.NOTES_FILE;
+          if (!fs.existsSync('CHANGELOG.md')) process.exit(0);
+          const lines = fs.readFileSync('CHANGELOG.md', 'utf8').split(/\r?\n/);
+          const escaped = version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          const heading = new RegExp(`^##\\s+\\[${escaped}\\](?:\\s|$)`);
+          const start = lines.findIndex((line) => heading.test(line));
+          if (start === -1) process.exit(0);
+          const body = [];
+          for (let i = start + 1; i < lines.length; i += 1) {
+            if (/^##\s+/.test(lines[i])) break;
+            body.push(lines[i]);
+          }
+          const content = body.join('\n').trim();
+          if (content) fs.writeFileSync(out, `${content}\n`);
+          NODE
+
+          if [ -s "$NOTES_FILE" ]; then
+            echo "Using CHANGELOG.md section for ${VERSION} as release notes"
+            NOTES_ARGS=(--notes-file "$NOTES_FILE")
+          else
+            echo "No CHANGELOG.md section found for ${VERSION}; using generated release notes"
+            NOTES_ARGS=(--generate-notes)
+          fi
+
+          RELEASE_ARGS=()
+          if [ "$PRERELEASE" = "true" ] || [[ "${TAG_NAME%%+*}" == *-* ]]; then
+            RELEASE_ARGS+=(--prerelease)
+          fi
+
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            echo "Release $TAG_NAME already exists; replacing uploaded assets"
+            gh release upload "$TAG_NAME" "$ARCHIVE" "$CHECKSUM" --clobber
+          else
+            gh release create "$TAG_NAME" "$ARCHIVE" "$CHECKSUM" \
+              --title "$TAG_NAME" \
+              --verify-tag \
+              "${NOTES_ARGS[@]}" \
+              "${RELEASE_ARGS[@]}"
+          fi
