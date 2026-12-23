@@ -1,6 +1,6 @@
 # Agent Profiles · [简体中文](docs/README-CN.md)
 
-> Plugin ID: `ruter.agent-profiles` · Package: `ruter-agent-profiles` · Version: `0.1.0` · Target Pi Roam: `1.10.0` · Node.js: `>=26.15.1`
+> Plugin ID: `ruter.agent-profiles` · Package: `ruter-agent-profiles` · Version: `0.1.1` · Target Pi Roam: `1.10.0` · Node.js: `>=26.15.1`
 >
 > The plugin title is always **Agent Profiles** in every locale; descriptions, permission labels, and UI text follow Pi's language setting (`en` and `zh-Hans`, falling back to `en`).
 
@@ -22,7 +22,7 @@ Reusable role presets for Pi Roam's **Coding** app and native subagents. Each pr
 | --- | --- |
 | **Pi Roam** | Target version `1.10.0` (`peerDependencies`: `^1.10.0`) |
 | **Node.js** | `>=26.15.1` (checks, plugin validation, and tests) |
-| **Manifest** | ID: `ruter.agent-profiles` · Package: `ruter-agent-profiles` · Version: `0.1.0` · Icon: `smart_toy` |
+| **Manifest** | ID: `ruter.agent-profiles` · Package: `ruter-agent-profiles` · Version: `0.1.1` · Icon: `smart_toy` |
 | **Contract export** | `package.json` exposes `./contract.ts` via `exports["./contract"]` |
 | **Localization** | Title is always **Agent Profiles**; UI labels and plugin description support `en` and `zh-Hans` (fallback `en`); built-in profile names, descriptions, role prompts, and agent tool texts are in English |
 | **Required built-in plugins** | `pi.harness`, `pi.providers`, `pi.sessions`, `pi.transcript`, `pi.subagents`, `pi.coding`, `pi.mentions`, `pi.commands` |
@@ -328,7 +328,7 @@ All tests use **temporary storage** and **mock models**—they never touch a liv
 .
 ├── .github/workflows/release.yml # GitHub Actions: validate, package .zip/.sha256, publish Release
 ├── docs/README-CN.md          # Simplified Chinese README
-├── plugin.json                # Plugin manifest (ID, version 0.1.0, title, icon, required plugins)
+├── plugin.json                # Plugin manifest (ID, version 0.1.1, title, icon, required plugins)
 ├── plugin.ts                  # Plugin instance and fixed profileTitle constant
 ├── contract.ts                # ProfilesKind, SessionBindings, schemas, HISTORY_LIMIT, ticks
 ├── profile.ts                 # Types, validateProfile/validateProfiles, applyModel, 4 presets

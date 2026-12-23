@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.1]
+
+- Use a published `@earendil-works/pi-roam` range (`^1.10.0`) for the `devDependencies` entry, so installing the plugin from a git source no longer fails with npm `ETARGET` for the unpublished `1.10.0` version.
+
 ## [0.1.0]
 
 - Initial open-source release.
