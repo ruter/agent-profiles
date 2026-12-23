@@ -260,7 +260,7 @@ return await tools.pi__subagents__tools__spawn({ ...args, once: true });
 
 - **运行环境**：`Node.js >=26.15.1`（需先安装开发依赖，如 `npm install`）。
 - **TypeScript / Biome**：`tsconfig.json` 继承 `@earendil-works/pi-roam/tsconfig.plugin.json`；`biome.json` 继承 `@earendil-works/pi-roam/biome.plugin.json`。
-- **核心 devDependencies**：`@earendil-works/pi-roam` `1.10.0`、`@biomejs/biome` `2.3.5`、`typescript` `5.9.3`、`jsdom` `31.0.1`、`@testing-library/dom` `10.4.2`、`@testing-library/user-event` `14.6.14`、`@types/node` `22.19.19`。
+- **核心 devDependencies**：`@earendil-works/pi-roam` `^1.10.0`、`@biomejs/biome` `2.3.5`、`typescript` `5.9.3`、`jsdom` `31.0.1`、`@testing-library/dom` `10.4.2`、`@testing-library/user-event` `14.6.14`、`@types/node` `22.19.19`。
 
 ### 常用命令
 
