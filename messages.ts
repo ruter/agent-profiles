@@ -7,6 +7,7 @@ export const messages = profilesPlugin.messages({
 	en: {
 		profilesTitle: profileTitle,
 		profilesHidden: "Inherited agent profiles are disabled here.",
+		chooseAFolder: "Choose a folder…",
 		tickRead: "View agent profiles",
 		tickEdit: "Edit agent profiles",
 		tickUse: "Use agent profiles",
@@ -45,6 +46,7 @@ export const messages = profilesPlugin.messages({
 	"zh-Hans": {
 		profilesTitle: profileTitle,
 		profilesHidden: "已在此处停用从上级继承的 Agent Profiles。",
+		chooseAFolder: "选择文件夹…",
 		tickRead: "查看角色预设",
 		tickEdit: "编辑角色预设",
 		tickUse: "使用角色预设",

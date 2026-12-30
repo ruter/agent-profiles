@@ -52,6 +52,7 @@ function Projects({
 	folder,
 }: Place & { onNew: () => void; folder?: LocationPageProps }) {
 	const { t } = useMessages(coding);
+	const { t: own } = useMessages(messages);
 	const iconOf = useKindIcon();
 	const choices = useRolePlaces(root, allowed);
 	const parent = useWorkspace(root, ["makes"]);
@@ -95,11 +96,11 @@ function Projects({
 				/>
 			))}
 			{canAdd && rankLabel(query, add) > 0 ? <CommandItem title={add} icon={AddIcon} onPick={onNew} /> : null}
-			{folder && rankLabel(query, t("chooseAFolder")) > 0 ? (
+			{folder && rankLabel(query, own("chooseAFolder")) > 0 ? (
 				<CommandItem
 					icon={FolderIcon}
 					onPick={() => ({ page: <LocationPage {...folder} /> })}
-					title={t("chooseAFolder")}
+					title={own("chooseAFolder")}
 				/>
 			) : null}
 		</CommandGroup>
